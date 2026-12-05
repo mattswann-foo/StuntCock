@@ -13,24 +13,6 @@ const db = new Database(path.join(DB_DIR, 'stuntcock.db'));
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 
-// Migrations for columns added after initial schema
-try { db.exec(`ALTER TABLE message_log ADD COLUMN platform TEXT NOT NULL DEFAULT 'signal'`); } catch (_) {}
-try { db.exec(`ALTER TABLE message_log ADD COLUMN sender_name TEXT`); } catch (_) {}
-try { db.exec(`ALTER TABLE rules ADD COLUMN rule_llm_prompt TEXT`); } catch (_) {}
-try { db.exec(`ALTER TABLE rules ADD COLUMN rule_gif_enabled TEXT`); } catch (_) {}
-try { db.exec(`ALTER TABLE rules ADD COLUMN rule_gif_frequency TEXT`); } catch (_) {}
-try { db.exec(`ALTER TABLE rules ADD COLUMN persona_id INTEGER REFERENCES personas(id) ON DELETE SET NULL`); } catch (_) {}
-try { db.exec(`ALTER TABLE rules ADD COLUMN platform_filter TEXT NOT NULL DEFAULT 'any'`); } catch (_) {}
-// Persona taxonomy columns
-try { db.exec(`ALTER TABLE personas ADD COLUMN persona_key TEXT`); } catch (_) {}
-try { db.exec(`ALTER TABLE personas ADD COLUMN group_id TEXT`); } catch (_) {}
-try { db.exec(`ALTER TABLE personas ADD COLUMN group_label TEXT`); } catch (_) {}
-try { db.exec(`ALTER TABLE personas ADD COLUMN group_emoji TEXT`); } catch (_) {}
-try { db.exec(`ALTER TABLE personas ADD COLUMN group_tagline TEXT`); } catch (_) {}
-try { db.exec(`ALTER TABLE personas ADD COLUMN tagline TEXT`); } catch (_) {}
-try { db.exec(`ALTER TABLE personas ADD COLUMN full_description TEXT`); } catch (_) {}
-try { db.exec(`ALTER TABLE personas ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0`); } catch (_) {}
-
 db.exec(`
   CREATE TABLE IF NOT EXISTS personas (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -92,6 +74,24 @@ db.exec(`
     PRIMARY KEY (rule_id, sender)
   );
 `);
+
+// Migrations for columns added after initial schema
+try { db.exec(`ALTER TABLE message_log ADD COLUMN platform TEXT NOT NULL DEFAULT 'signal'`); } catch (_) {}
+try { db.exec(`ALTER TABLE message_log ADD COLUMN sender_name TEXT`); } catch (_) {}
+try { db.exec(`ALTER TABLE rules ADD COLUMN rule_llm_prompt TEXT`); } catch (_) {}
+try { db.exec(`ALTER TABLE rules ADD COLUMN rule_gif_enabled TEXT`); } catch (_) {}
+try { db.exec(`ALTER TABLE rules ADD COLUMN rule_gif_frequency TEXT`); } catch (_) {}
+try { db.exec(`ALTER TABLE rules ADD COLUMN persona_id INTEGER REFERENCES personas(id) ON DELETE SET NULL`); } catch (_) {}
+try { db.exec(`ALTER TABLE rules ADD COLUMN platform_filter TEXT NOT NULL DEFAULT 'any'`); } catch (_) {}
+// Persona taxonomy columns
+try { db.exec(`ALTER TABLE personas ADD COLUMN persona_key TEXT`); } catch (_) {}
+try { db.exec(`ALTER TABLE personas ADD COLUMN group_id TEXT`); } catch (_) {}
+try { db.exec(`ALTER TABLE personas ADD COLUMN group_label TEXT`); } catch (_) {}
+try { db.exec(`ALTER TABLE personas ADD COLUMN group_emoji TEXT`); } catch (_) {}
+try { db.exec(`ALTER TABLE personas ADD COLUMN group_tagline TEXT`); } catch (_) {}
+try { db.exec(`ALTER TABLE personas ADD COLUMN tagline TEXT`); } catch (_) {}
+try { db.exec(`ALTER TABLE personas ADD COLUMN full_description TEXT`); } catch (_) {}
+try { db.exec(`ALTER TABLE personas ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0`); } catch (_) {}
 
 // --- Settings helpers ---
 

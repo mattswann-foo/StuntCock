@@ -42,31 +42,44 @@ wss.on('connection', (ws) => {
 
 async function platformSendMessage(msg, text) {
   if (msg.platform === 'whatsapp') {
-    await whatsappClient.sendMessage(msg.waJid || msg.sender, text);
-  } else {
-    await signalClient.sendMessage(msg.sender, text, msg.groupId);
+    return whatsappClient.sendMessage(msg.waJid || msg.sender, text);
   }
+  return signalClient.sendMessage(msg.sender, text, msg.groupId);
 }
 
 async function platformSendAttachment(msg, filePath) {
   if (msg.platform === 'whatsapp') {
-    await whatsappClient.sendAttachment(msg.waJid || msg.sender, filePath);
-  } else {
-    await signalClient.sendAttachment(msg.sender, filePath, msg.groupId);
+    return whatsappClient.sendAttachment(msg.waJid || msg.sender, filePath);
   }
+  return signalClient.sendAttachment(msg.sender, filePath, msg.groupId);
 }
 
 // --- Shared inbound message handler (used by both Signal and WhatsApp) ---
 
-async function handleInbound(msg) {
-  if (isSelfMessage(msg.sender)) return;
+async function handleInbound(msg, { test = false, deliver = false } = {}) {
+  if (isSelfMessage(msg.sender)) {
+    if (test) return { reply: null, responseType: 'none', ruleName: null, delivered: false, error: 'Signal ignores messages from its own number. Use a different test sender.' };
+    return;
+  }
 
   const llmEnabled = db.getSetting('llm_enabled', 'true') === 'true';
   let matchedRule = null;
   let response = null;
   let responseType = 'none';
+  let delivered = false;
+  let error = null;
 
-  const result = matchMessage(msg);
+  async function sendReply(send, content) {
+    if (test && !deliver) return;
+    const receipt = await send(msg, content);
+    if (test) {
+      const failure = receipt?.results?.find(result => result.type !== 'SUCCESS');
+      if (failure) throw new Error(failure.type);
+      delivered = true;
+    }
+  }
+
+  const result = matchMessage(msg, { recordCooldown: !test });
 
   const globalGifEnabled = db.getSetting('gif_enabled', 'false') === 'true';
   const globalGifFrequency = parseFloat(db.getSetting('gif_frequency', '0.3'));
@@ -86,14 +99,15 @@ async function handleInbound(msg) {
     try {
       gifPath = await fetchGifPath(msg.body, '').catch(() => null);
       if (gifPath) {
-        await platformSendAttachment(msg, gifPath);
+        await sendReply(platformSendAttachment, gifPath);
         response = '[GIF]';
         responseType = 'static';
         matchedRule = rule;
-        console.log('[StuntCock] GIF-only reply:', gifPath);
+        if (!test) console.log('[StuntCock] GIF-only reply:', gifPath);
       }
     } catch (e) {
-      console.error('[StuntCock] GIF send error', e.message);
+      if (test) error = `Failed to send GIF: ${e.message}`;
+      else console.error('[StuntCock] GIF send error', e.message);
     } finally {
       if (gifPath) fs.unlink(gifPath, () => {});
     }
@@ -102,11 +116,20 @@ async function handleInbound(msg) {
     if (result.rule.response_type === 'llm') {
       if (llmEnabled) {
         try {
-          response = await generateLLMReply({ ...msg, systemPromptOverride: result.rule.rule_llm_prompt || null, personaId: result.rule.persona_id || null });
+          response = await generateLLMReply({
+            ...msg,
+            systemPromptOverride: result.rule.rule_llm_prompt || null,
+            personaId: result.rule.persona_id || null,
+            useHistory: !test,
+          });
           responseType = 'llm';
         } catch (e) {
-          console.error('[StuntCock] LLM error', e.message);
-          broadcast('error', { message: `LLM error: ${e.message}` });
+          const message = `LLM error: ${e.message}`;
+          if (test) error = message;
+          else {
+            console.error('[StuntCock] LLM error', e.message);
+            broadcast('error', { message });
+          }
         }
       }
     } else {
@@ -117,12 +140,18 @@ async function handleInbound(msg) {
 
   if (response && response !== '[GIF]') {
     try {
-      await platformSendMessage(msg, response);
+      await sendReply(platformSendMessage, response);
     } catch (e) {
-      console.error('[StuntCock] Send error', e.message);
-      broadcast('error', { message: `Failed to send reply: ${e.message}` });
+      const message = `Failed to send reply: ${e.message}`;
+      if (test) error = message;
+      else {
+        console.error('[StuntCock] Send error', e.message);
+        broadcast('error', { message });
+      }
     }
   }
+
+  if (test) return { reply: response, responseType, ruleName: matchedRule?.name ?? null, delivered, error };
 
   const logEntry = {
     platform: msg.platform ?? 'signal',
@@ -159,7 +188,8 @@ function startSignalDaemon() {
     (errMsg) => {
       console.error('[StuntCock] signal-cli crashed:', errMsg);
       broadcast('signal_crashed', { message: errMsg });
-    }
+    },
+    () => broadcast('signal_status', { running: false })
   );
 }
 
@@ -256,6 +286,35 @@ app.post('/api/rules/reorder', (req, res) => {
 app.get('/api/messages', (req, res) => {
   const limit = parseInt(req.query.limit || '50');
   res.json(db.getRecentMessages(limit));
+});
+
+app.post('/api/test/message', async (req, res) => {
+  const { channel, from, text, deliver = false } = req.body ?? {};
+  if (channel !== 'signal' && channel !== 'whatsapp') {
+    return res.status(400).json({ error: 'Channel must be signal or whatsapp' });
+  }
+  if (typeof from !== 'string' || !/^\+[1-9]\d{1,14}$/.test(from.trim())) {
+    return res.status(400).json({ error: 'Enter a sender phone number in E.164 format, such as +12025550123' });
+  }
+  if (typeof text !== 'string' || !text.trim() || typeof deliver !== 'boolean') {
+    return res.status(400).json({ error: 'Message text must not be empty and deliver must be a boolean' });
+  }
+
+  const number = from.trim();
+  const waJid = channel === 'whatsapp' ? `${number.slice(1)}@s.whatsapp.net` : undefined;
+  try {
+    const result = await handleInbound({
+      platform: channel,
+      sender: waJid || number,
+      waJid,
+      groupId: null,
+      body: text,
+      timestamp: Date.now(),
+    }, { test: true, deliver });
+    return res.json(result);
+  } catch (e) {
+    return res.status(500).json({ error: e.message });
+  }
 });
 
 // Analytics

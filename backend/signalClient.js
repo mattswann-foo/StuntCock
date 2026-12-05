@@ -6,6 +6,7 @@
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
 const { spawn } = require('child_process');
 const http = require('http');
+const { createInterface } = require('readline');
 const { getSetting } = require('./db');
 
 const SIGNAL_CLI_PORT = parseInt(process.env.SIGNAL_CLI_PORT || '8080', 10);
@@ -13,10 +14,12 @@ const MAX_RESTARTS = 3;
 
 let daemonProcess = null;
 let daemonAccount = '';
+let restartTimer = null;
 let restartCount = 0;
 let isRunning = false;
 let onCrashCallback = null;
 let onReadyCallback = null;
+let onExitCallback = null;
 let messageHandlers = [];
 
 function getSignalCliPath() {
@@ -59,9 +62,11 @@ function rpcRequest(method, params = {}) {
 
 // --- Daemon lifecycle ---
 
-function startDaemon(onReady, onCrash) {
+function startDaemon(onReady, onCrash, onExit) {
+  if (daemonProcess || restartTimer) return;
   onReadyCallback = onReady;
   onCrashCallback = onCrash;
+  onExitCallback = onExit;
   spawnDaemon();
 }
 
@@ -80,15 +85,16 @@ function spawnDaemon() {
 
   console.log(`[StuntCock] Spawning signal-cli: ${cliPath} ${args.join(' ')}`);
 
-  daemonProcess = spawn(cliPath, args, {
+  const child = spawn(cliPath, args, {
     stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env },
   });
+  daemonProcess = child;
   daemonAccount = phone;
 
   // stdout: JSON envelope lines from signal-cli
   let stdoutBuf = '';
-  daemonProcess.stdout.on('data', (chunk) => {
+  child.stdout.on('data', (chunk) => {
     stdoutBuf += chunk.toString();
     const lines = stdoutBuf.split('\n');
     stdoutBuf = lines.pop(); // keep incomplete line in buffer
@@ -105,21 +111,21 @@ function spawnDaemon() {
   });
 
   // stderr: startup logs
-  daemonProcess.stderr.on('data', (d) => {
-    const line = d.toString().trim();
+  createInterface({ input: child.stderr }).on('line', (line) => {
     if (!line) return;
     console.log('[signal-cli]', line);
-    if (!isRunning && line.includes('Started HTTP server')) {
+    if (daemonProcess === child && !isRunning && line.includes('Started HTTP server')) {
       isRunning = true;
       restartCount = 0;
       onReadyCallback?.();
     }
   });
 
-  let spawnFailed = false;
-  daemonProcess.on('error', (err) => {
+  child.on('error', (err) => {
+    if (daemonProcess !== child) return;
+    daemonProcess = null;
+    daemonAccount = '';
     isRunning = false;
-    spawnFailed = true;
     if (err.code === 'ENOENT') {
       console.error(`[StuntCock] signal-cli binary not found at: ${cliPath}`);
       onCrashCallback?.('signal-cli binary not found. Check SIGNAL_CLI_PATH in your .env file.');
@@ -128,28 +134,26 @@ function spawnDaemon() {
     }
   });
 
-  daemonProcess.on('exit', (code) => {
+  child.on('exit', (code) => {
+    if (daemonProcess !== child) return;
+    daemonProcess = null;
+    daemonAccount = '';
+    const wasRunning = isRunning;
     isRunning = false;
-    if (spawnFailed) return;
+    if (wasRunning) onExitCallback?.();
     console.error(`[StuntCock] signal-cli exited with code ${code}`);
     if (restartCount < MAX_RESTARTS) {
       restartCount++;
       console.log(`[StuntCock] Restarting signal-cli (attempt ${restartCount}/${MAX_RESTARTS})...`);
-      setTimeout(spawnDaemon, 3000);
+      restartTimer = setTimeout(() => {
+        restartTimer = null;
+        spawnDaemon();
+      }, 3000);
     } else {
       console.error('[StuntCock] signal-cli failed to restart after max attempts');
       onCrashCallback?.('signal-cli crashed and could not be restarted.');
     }
   });
-
-  // Fallback: if HTTP server started but we missed the log line
-  setTimeout(() => {
-    if (daemonProcess && !daemonProcess.killed && !isRunning) {
-      isRunning = true;
-      restartCount = 0;
-      onReadyCallback?.();
-    }
-  }, 8000);
 }
 
 function handleEnvelope(parsed) {
@@ -177,11 +181,13 @@ function handleEnvelope(parsed) {
 }
 
 function stopDaemon() {
-  if (daemonProcess) {
-    daemonProcess.kill();
-    daemonProcess = null;
-  }
+  clearTimeout(restartTimer);
+  restartTimer = null;
+  const child = daemonProcess;
+  daemonProcess = null;
+  daemonAccount = '';
   isRunning = false;
+  child?.kill();
 }
 
 // --- Send ---

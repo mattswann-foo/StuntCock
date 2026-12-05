@@ -8,6 +8,7 @@ import Settings from './components/Settings.jsx';
 import Analytics from './components/Analytics.jsx';
 import Personas from './components/Personas.jsx';
 import CrashBanner from './components/CrashBanner.jsx';
+import TestConsole from './components/TestConsole.jsx';
 import { ToastProvider, useToast } from './components/Toast.jsx';
 import { useWebSocket } from './hooks/useWebSocket.js';
 import { API, getAuthHeaders } from './lib/utils.js';
@@ -17,6 +18,7 @@ const PAGE_TITLES = {
   rules:     'Rules',
   personas:  'Personas',
   analytics: 'Analytics',
+  test:      'Test console',
   settings:  'Settings',
 };
 
@@ -106,6 +108,7 @@ function AppInner() {
         {page === 'rules'     && <RulesEditor />}
         {page === 'personas'  && <Personas />}
         {page === 'analytics' && <Analytics />}
+        {page === 'test'      && <TestConsole />}
         {page === 'settings'  && <Settings />}
       </main>
     </div>
