@@ -46,6 +46,13 @@ function rpcRequest(method, params = {}) {
       res.on('end', () => {
         try {
           const json = JSON.parse(data);
+          if (method === 'send') {
+            const response = json.error?.data?.response ?? json.result;
+            const failure = response?.results?.find(result => result.type !== 'SUCCESS');
+            if (failure) {
+              throw new Error(failure.type === 'UNREGISTERED_FAILURE' ? 'The recipient is not registered on Signal' : failure.type);
+            }
+          }
           if (json.error) reject(new Error(json.error.message || 'RPC error'));
           else resolve(json.result);
         } catch (e) {

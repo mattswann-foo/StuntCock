@@ -71,12 +71,8 @@ async function handleInbound(msg, { test = false, deliver = false } = {}) {
 
   async function sendReply(send, content) {
     if (test && !deliver) return;
-    const receipt = await send(msg, content);
-    if (test) {
-      const failure = receipt?.results?.find(result => result.type !== 'SUCCESS');
-      if (failure) throw new Error(failure.type);
-      delivered = true;
-    }
+    await send(msg, content);
+    if (test) delivered = true;
   }
 
   const result = matchMessage(msg, { recordCooldown: !test });
