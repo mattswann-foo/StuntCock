@@ -21,6 +21,7 @@ export default function SetupWizard({ onComplete }) {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Registration failed');
+      if (data.alreadyRegistered) return onComplete();
       setStep('verify');
     } catch (e) {
       setError(e.message);

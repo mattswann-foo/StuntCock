@@ -13,6 +13,7 @@ const SIGNAL_CLI_PORT = parseInt(process.env.SIGNAL_CLI_PORT || '8080', 10);
 const MAX_RESTARTS = 3;
 
 let daemonProcess = null;
+let daemonAccount = '';
 let restartTimer = null;
 let restartCount = 0;
 let isRunning = false;
@@ -96,6 +97,7 @@ function spawnDaemon() {
     env: { ...process.env },
   });
   daemonProcess = child;
+  daemonAccount = phone;
 
   // stdout: JSON envelope lines from signal-cli
   let stdoutBuf = '';
@@ -129,6 +131,7 @@ function spawnDaemon() {
   child.on('error', (err) => {
     if (daemonProcess !== child) return;
     daemonProcess = null;
+    daemonAccount = '';
     isRunning = false;
     if (err.code === 'ENOENT') {
       console.error(`[StuntCock] signal-cli binary not found at: ${cliPath}`);
@@ -141,6 +144,7 @@ function spawnDaemon() {
   child.on('exit', (code) => {
     if (daemonProcess !== child) return;
     daemonProcess = null;
+    daemonAccount = '';
     const wasRunning = isRunning;
     isRunning = false;
     if (wasRunning) onExitCallback?.();
@@ -188,6 +192,7 @@ function stopDaemon() {
   restartTimer = null;
   const child = daemonProcess;
   daemonProcess = null;
+  daemonAccount = '';
   isRunning = false;
   child?.kill();
 }
@@ -225,6 +230,10 @@ async function verifyCode(phoneNumber, code) {
   return rpcRequest('verify', { account: phoneNumber, verificationCode: code });
 }
 
+function isActiveAccount(phoneNumber) {
+  return Boolean(daemonProcess) && isRunning && daemonAccount === phoneNumber;
+}
+
 function getStatus() {
   return { running: isRunning, restartCount, port: SIGNAL_CLI_PORT };
 }
@@ -236,5 +245,5 @@ function onMessage(handler) {
 
 module.exports = {
   startDaemon, stopDaemon, onMessage, sendMessage, sendAttachment,
-  register, verifyCode, getStatus, rpcRequest,
+  register, verifyCode, isActiveAccount, getStatus, rpcRequest,
 };
