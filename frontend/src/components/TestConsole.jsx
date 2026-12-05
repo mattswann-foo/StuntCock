@@ -89,7 +89,9 @@ export default function TestConsole() {
                 {result?.reply && <p className="whitespace-pre-wrap break-words text-sm text-white">{result.reply}</p>}
                 {result?.error && <p className="break-words text-sm text-red-300">{result.error}</p>}
                 {!result?.reply && !result?.error && (
-                  <p className="text-sm text-white/50">{result ? 'No reply generated.' : 'Waiting for a reply…'}</p>
+                  <p className="text-sm text-white/50">
+                    {!result ? 'Waiting for a reply…' : result.ruleName ? 'No reply generated.' : 'No rule matched; StuntCock didn’t reply.'}
+                  </p>
                 )}
               </div>
             </div>
