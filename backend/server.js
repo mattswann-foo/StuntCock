@@ -159,7 +159,8 @@ function startSignalDaemon() {
     (errMsg) => {
       console.error('[StuntCock] signal-cli crashed:', errMsg);
       broadcast('signal_crashed', { message: errMsg });
-    }
+    },
+    () => broadcast('signal_status', { running: false })
   );
 }
 
