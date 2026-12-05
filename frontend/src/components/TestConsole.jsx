@@ -3,10 +3,11 @@ import { getAuthHeaders } from '../lib/utils.js';
 
 const inputClass = 'w-full rounded-xl border border-white/10 bg-[#172255] px-3 py-2.5 text-sm text-white outline-none focus:border-[#3D72E8]';
 const channels = { signal: 'Signal', whatsapp: 'WhatsApp' };
+const sampleSender = '+12025550123';
 
 export default function TestConsole() {
   const [channel, setChannel] = useState('signal');
-  const [from, setFrom] = useState('+12025550123');
+  const [from, setFrom] = useState(sampleSender);
   const [text, setText] = useState('');
   const [deliver, setDeliver] = useState(false);
   const [pending, setPending] = useState(false);
@@ -71,6 +72,9 @@ export default function TestConsole() {
               {pending ? 'Testing…' : 'Run test'}
             </button>
           </div>
+          {deliver && from.trim() === sampleSender && (
+            <p className="text-sm text-amber-200">The sample number is for dry runs. Use a number registered on {channels[channel]} to deliver the reply.</p>
+          )}
         </form>
 
         <section aria-label="Test transcript" aria-live="polite" className="space-y-4">
