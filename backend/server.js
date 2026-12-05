@@ -305,11 +305,25 @@ app.post('/api/whatsapp/disable', (req, res) => {
 });
 
 // Signal registration
+function completeSignalSetup(phoneNumber) {
+  db.setSetting('phone_number', phoneNumber);
+  db.setSetting('setup_complete', 'true');
+  broadcast('signal_status', { running: true, registered: true });
+}
+
 app.post('/api/signal/register', async (req, res) => {
   const { phoneNumber, captcha } = req.body;
   if (!phoneNumber) return res.status(400).json({ error: 'phoneNumber required' });
   try {
-    await signalClient.register(phoneNumber, captcha);
+    try {
+      await signalClient.register(phoneNumber, captcha);
+    } catch (e) {
+      const alreadyRegistered = /^Account is already registered\.?$/.test(e.message);
+      const activeAccount = e.message === 'Method not implemented' && signalClient.isActiveAccount(phoneNumber);
+      if (!alreadyRegistered && !activeAccount) throw e;
+      completeSignalSetup(phoneNumber);
+      return res.json({ ok: true, alreadyRegistered: true });
+    }
     db.setSetting('phone_number', phoneNumber);
     res.json({ ok: true });
   } catch (e) {
@@ -322,9 +336,7 @@ app.post('/api/signal/verify', async (req, res) => {
   if (!phoneNumber || !code) return res.status(400).json({ error: 'phoneNumber and code required' });
   try {
     await signalClient.verifyCode(phoneNumber, code);
-    db.setSetting('phone_number', phoneNumber);
-    db.setSetting('setup_complete', 'true');
-    broadcast('signal_status', { running: true, registered: true });
+    completeSignalSetup(phoneNumber);
     res.json({ ok: true });
   } catch (e) {
     res.status(500).json({ error: e.message });

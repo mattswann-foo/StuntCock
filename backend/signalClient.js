@@ -12,6 +12,7 @@ const SIGNAL_CLI_PORT = parseInt(process.env.SIGNAL_CLI_PORT || '8080', 10);
 const MAX_RESTARTS = 3;
 
 let daemonProcess = null;
+let daemonAccount = '';
 let restartCount = 0;
 let isRunning = false;
 let onCrashCallback = null;
@@ -83,6 +84,7 @@ function spawnDaemon() {
     stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env },
   });
+  daemonAccount = phone;
 
   // stdout: JSON envelope lines from signal-cli
   let stdoutBuf = '';
@@ -215,6 +217,10 @@ async function verifyCode(phoneNumber, code) {
   return rpcRequest('verify', { account: phoneNumber, verificationCode: code });
 }
 
+function isActiveAccount(phoneNumber) {
+  return Boolean(daemonProcess) && isRunning && daemonAccount === phoneNumber;
+}
+
 function getStatus() {
   return { running: isRunning, restartCount, port: SIGNAL_CLI_PORT };
 }
@@ -226,5 +232,5 @@ function onMessage(handler) {
 
 module.exports = {
   startDaemon, stopDaemon, onMessage, sendMessage, sendAttachment,
-  register, verifyCode, getStatus, rpcRequest,
+  register, verifyCode, isActiveAccount, getStatus, rpcRequest,
 };
