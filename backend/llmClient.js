@@ -41,7 +41,7 @@ function truncateAtSentence(text, maxLen = 500) {
  * @param {string} [opts.groupId] - Signal group ID if applicable
  * @returns {Promise<string>} the reply text (max 500 chars)
  */
-async function generateLLMReply({ sender, body, groupId, systemPromptOverride, personaId }) {
+async function generateLLMReply({ sender, body, groupId, systemPromptOverride, personaId, useHistory = true }) {
   let systemPrompt = systemPromptOverride;
   if (!systemPrompt && personaId) {
     const persona = getPersona(personaId);
@@ -55,7 +55,7 @@ async function generateLLMReply({ sender, body, groupId, systemPromptOverride, p
   }
 
   const threadId = groupId || sender;
-  const history = getConversationHistory(threadId, 10);
+  const history = useHistory ? getConversationHistory(threadId, 10) : [];
 
   const messages = [
     ...history.map(h => ({ role: h.role, content: h.content })),
@@ -72,8 +72,10 @@ async function generateLLMReply({ sender, body, groupId, systemPromptOverride, p
   const raw = response.content[0]?.text ?? '';
   const reply = truncateAtSentence(raw);
 
-  appendConversation(threadId, 'user', body);
-  appendConversation(threadId, 'assistant', reply);
+  if (useHistory) {
+    appendConversation(threadId, 'user', body);
+    appendConversation(threadId, 'assistant', reply);
+  }
 
   return reply;
 }
