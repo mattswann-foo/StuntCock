@@ -113,7 +113,7 @@ function renderTemplate(text, context) {
  * @param {object} message - { sender, groupId, body, senderName }
  * @returns {{ rule, response } | null}
  */
-function matchMessage(message) {
+function matchMessage(message, { recordCooldown = true } = {}) {
   const { sender, groupId, body, platform } = message;
 
   if (isSelfMessage(sender)) return null;
@@ -129,7 +129,7 @@ function matchMessage(message) {
     if (isCooledDown(rule, sender)) continue;
 
     // Mark cooldown
-    if (rule.cooldown_minutes > 0) {
+    if (recordCooldown && rule.cooldown_minutes > 0) {
       setCooldownLastFired(rule.id, sender);
     }
 
