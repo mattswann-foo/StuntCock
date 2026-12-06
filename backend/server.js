@@ -37,8 +37,11 @@ const server = http.createServer(app);
 const wss = new WebSocket.Server({
   server,
   verifyClient: ({ req }) => {
-    const url = new URL(req.url, 'http://localhost');
-    return isValidToken(req.headers['x-stuntcock-token'] || url.searchParams.get('token'));
+    let queryToken = null;
+    try {
+      queryToken = new URL(req.url, 'http://localhost').searchParams.get('token');
+    } catch (_) {}
+    return isValidToken(req.headers['x-stuntcock-token'] || queryToken);
   },
 });
 
