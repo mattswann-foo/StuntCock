@@ -319,7 +319,7 @@ function HowItWorks() {
         <h2 style={{ fontSize: 'clamp(28px, 4vw, 44px)', fontWeight: 800, color: '#fff', margin: '0 0 12px', letterSpacing: '-1px' }}>
           Up in three steps
         </h2>
-        <p style={{ color: MUTED, fontSize: 17 }}>No accounts. No API tokens required to start.</p>
+        <p style={{ color: MUTED, fontSize: 17 }}>No accounts. Just one access token from your .env.</p>
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
