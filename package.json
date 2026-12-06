@@ -8,6 +8,7 @@
     "frontend": "cd frontend && npm run dev",
     "preflight": "node scripts/preflight.js",
     "seed": "node scripts/seed.js",
+    "test": "node --test backend/*.test.js",
     "install:all": "npm install && cd frontend && npm install",
     "build": "cd frontend && npm run build",
     "deploy": "npm run build && firebase deploy --only hosting"

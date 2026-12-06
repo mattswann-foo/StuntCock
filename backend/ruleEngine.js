@@ -4,6 +4,7 @@
 
 const { getRules, getCooldownLastFired, setCooldownLastFired, getSetting } = require('./db');
 const { isScheduleActive } = require('./scheduler');
+const { sameSender } = require('./senderId');
 
 /**
  * Returns true if the message sender is the registered StuntCock number.
@@ -59,11 +60,6 @@ function matchesPlatform(rule, platform) {
   return filter === (platform ?? 'signal');
 }
 
-function normalizePhone(s) {
-  // Strip everything except digits, then strip leading country-code prefix variants
-  return (s || '').replace(/\D/g, '');
-}
-
 function matchesSender(rule, sender, groupId) {
   const filter = rule.sender_filter ?? 'all';
   if (!filter || filter === 'all') return true;
@@ -71,18 +67,7 @@ function matchesSender(rule, sender, groupId) {
   if (filter.startsWith('group:')) {
     return !!(groupId && groupId === filter.slice(6));
   }
-  // Exact match first (handles full JIDs and +E.164 numbers)
-  if (sender === filter) return true;
-  // Phone number fuzzy match: strip non-digits and compare tails
-  // Handles +12065551234 vs 12065551234 vs 2065551234 etc.
-  const senderDigits = normalizePhone(sender);
-  const filterDigits = normalizePhone(filter);
-  if (filterDigits.length >= 7 && senderDigits.length >= 7) {
-    // Compare by longest common suffix (last 10 digits)
-    const tail = Math.min(10, filterDigits.length, senderDigits.length);
-    return senderDigits.slice(-tail) === filterDigits.slice(-tail);
-  }
-  return false;
+  return sameSender(sender, filter);
 }
 
 /**
