@@ -1,6 +1,6 @@
 // StuntCock — First-launch setup wizard for Signal registration
 import React, { useState } from 'react';
-import { API } from '../lib/utils.js';
+import { API, getAuthHeaders } from '../lib/utils.js';
 
 export default function SetupWizard({ onComplete }) {
   const [step, setStep] = useState('welcome');
@@ -16,7 +16,7 @@ export default function SetupWizard({ onComplete }) {
     try {
       const res = await fetch(`${API}/api/signal/register`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
         body: JSON.stringify({ phoneNumber: phone }),
       });
       const data = await res.json();
@@ -37,7 +37,7 @@ export default function SetupWizard({ onComplete }) {
     try {
       const res = await fetch(`${API}/api/signal/verify`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
         body: JSON.stringify({ phoneNumber: phone, code }),
       });
       const data = await res.json();

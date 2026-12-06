@@ -1,6 +1,6 @@
 // StuntCock — Persona Marketplace (full taxonomy)
 import React, { useEffect, useRef, useState } from 'react';
-import { API } from '../lib/utils.js';
+import { API, getAuthHeaders } from '../lib/utils.js';
 
 // ── Toast helper ─────────────────────────────────────────────────────────────
 function Toast({ message, onDone }) {
@@ -55,7 +55,7 @@ export function PersonaModal({ initial, onSave, onClose }) {
     setGenerating(true);
     try {
       const r = await fetch(`${API}/api/personas/generate`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: form.name, description: form.description }),
       });
       const d = await r.json();
@@ -160,8 +160,8 @@ export default function Personas() {
 
   useEffect(() => {
     Promise.all([
-      fetch(`${API}/api/personas`).then(r => r.json()),
-      fetch(`${API}/api/personas/groups`).then(r => r.json()),
+      fetch(`${API}/api/personas`, { headers: getAuthHeaders() }).then(r => r.json()),
+      fetch(`${API}/api/personas/groups`, { headers: getAuthHeaders() }).then(r => r.json()),
     ]).then(([p, g]) => {
       setPersonas(p);
       setGroups(g);
@@ -199,8 +199,8 @@ export default function Personas() {
   async function savePersona(form) {
     const method = form.id ? 'PUT' : 'POST';
     const url = form.id ? `${API}/api/personas/${form.id}` : `${API}/api/personas`;
-    await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) });
-    const fresh = await fetch(`${API}/api/personas`).then(r => r.json());
+    await fetch(url, { method, headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify(form) });
+    const fresh = await fetch(`${API}/api/personas`, { headers: getAuthHeaders() }).then(r => r.json());
     setPersonas(fresh);
     setEditModal(null);
     setToast(form.id ? `${form.name} updated.` : `${form.name} created.`);
@@ -208,7 +208,7 @@ export default function Personas() {
 
   async function deletePersona(p) {
     if (!confirm(`Delete "${p.name}"?`)) return;
-    await fetch(`${API}/api/personas/${p.id}`, { method: 'DELETE' });
+    await fetch(`${API}/api/personas/${p.id}`, { method: 'DELETE', headers: getAuthHeaders() });
     setPersonas(prev => prev.filter(x => x.id !== p.id));
     setSelected(prev => { const n = new Set(prev); n.delete(p.id); return n; });
   }

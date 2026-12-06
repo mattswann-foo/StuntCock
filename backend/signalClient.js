@@ -22,12 +22,19 @@ let onReadyCallback = null;
 let onExitCallback = null;
 let messageHandlers = [];
 
+const E164 = /^\+[1-9]\d{1,14}$/;
+
 function getSignalCliPath() {
-  return process.env.SIGNAL_CLI_PATH || getSetting('signal_cli_path') || 'signal-cli';
+  return process.env.SIGNAL_CLI_PATH || 'signal-cli';
 }
 
 function getPhoneNumber() {
-  return process.env.SIGNAL_PHONE_NUMBER || getSetting('phone_number') || '';
+  const phone = process.env.SIGNAL_PHONE_NUMBER || getSetting('phone_number') || '';
+  if (phone && !E164.test(phone)) {
+    console.error('[StuntCock] Ignoring phone number that is not in E.164 format');
+    return '';
+  }
+  return phone;
 }
 
 // --- HTTP JSON-RPC (send only) ---

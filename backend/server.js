@@ -7,6 +7,7 @@ const express = require('express');
 const http = require('http');
 const WebSocket = require('ws');
 const path = require('path');
+const crypto = require('crypto');
 
 const db = require('./db');
 const { matchMessage, isSelfMessage } = require('./ruleEngine');
@@ -16,14 +17,47 @@ const fs = require('fs');
 const signalClient = require('./signalClient');
 const whatsappClient = require('./whatsappClient');
 
+const PORT = parseInt(process.env.PORT || '3001', 10);
+const API_TOKEN = (process.env.STUNTCOCK_API_TOKEN || '').trim();
+const E164 = /^\+[1-9]\d{1,14}$/;
+
+if (!API_TOKEN) {
+  console.error('[StuntCock] STUNTCOCK_API_TOKEN is not set. Every API and WebSocket request will be rejected until it is set in .env.');
+}
+
+function isValidToken(candidate) {
+  if (!API_TOKEN || typeof candidate !== 'string' || !candidate) return false;
+  const expected = crypto.createHash('sha256').update(API_TOKEN).digest();
+  const actual = crypto.createHash('sha256').update(candidate).digest();
+  return crypto.timingSafeEqual(expected, actual);
+}
+
 const app = express();
 const server = http.createServer(app);
-const wss = new WebSocket.Server({ server });
+const wss = new WebSocket.Server({
+  server,
+  verifyClient: ({ req }) => {
+    let queryToken = null;
+    try {
+      queryToken = new URL(req.url, 'http://localhost').searchParams.get('token');
+    } catch (_) {}
+    return isValidToken(req.headers['x-stuntcock-token'] || queryToken);
+  },
+});
 
-const PORT = parseInt(process.env.PORT || '3001', 10);
+app.use(require('cors')({ origin: /^http:\/\/localhost:\d+$/ }));
+
+// Health is public so preflight and uptime checks work without the token.
+app.get('/api/health', (req, res) => {
+  res.json({ ok: true, version: '1.0.0', product: 'StuntCock' });
+});
+
+app.use('/api', (req, res, next) => {
+  if (isValidToken(req.get('X-StuntCock-Token'))) return next();
+  res.status(401).json({ error: 'Missing or invalid X-StuntCock-Token' });
+});
 
 app.use(express.json());
-app.use(require('cors')({ origin: /^http:\/\/localhost:\d+$/ }));
 
 // --- WebSocket broadcast ---
 
@@ -212,13 +246,27 @@ whatsappClient.initialize(
 // --- REST API ---
 
 // Settings
+// Keys the API may write. phone_number is set only by Signal registration,
+// and signal_cli_path only from the environment.
+const WRITABLE_SETTINGS = new Set([
+  'llm_enabled', 'llm_system_prompt', 'anthropic_api_key',
+  'gif_enabled', 'gif_frequency', 'giphy_api_key',
+  'global_cooldown_minutes', 'timezone', 'whatsapp_enabled',
+]);
+const isSecretSetting = key => key.endsWith('_api_key');
+
 app.get('/api/settings', (req, res) => {
-  res.json(db.getAllSettings());
+  const settings = db.getAllSettings();
+  for (const key of Object.keys(settings)) {
+    if (isSecretSetting(key)) delete settings[key];
+  }
+  res.json(settings);
 });
 
 app.post('/api/settings', (req, res) => {
-  const { key, value } = req.body;
+  const { key, value } = req.body ?? {};
   if (!key) return res.status(400).json({ error: 'key required' });
+  if (!WRITABLE_SETTINGS.has(key)) return res.status(400).json({ error: `Setting ${key} cannot be changed through the API` });
   db.setSetting(key, value);
   if (key === 'anthropic_api_key') resetClient();
   res.json({ ok: true });
@@ -226,8 +274,14 @@ app.post('/api/settings', (req, res) => {
 
 app.post('/api/settings/bulk', (req, res) => {
   const settings = req.body;
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
+    return res.status(400).json({ error: 'settings object required' });
+  }
   const prevWa = db.getSetting('whatsapp_enabled', 'false');
   for (const [key, value] of Object.entries(settings)) {
+    if (!WRITABLE_SETTINGS.has(key)) continue;
+    // Clients never receive stored keys, so an empty value means "unchanged".
+    if (isSecretSetting(key) && !value) continue;
     db.setSetting(key, value);
   }
   if (settings.anthropic_api_key) resetClient();
@@ -280,7 +334,7 @@ app.post('/api/rules/reorder', (req, res) => {
 
 // Message feed
 app.get('/api/messages', (req, res) => {
-  const limit = parseInt(req.query.limit || '50');
+  const limit = Math.min(Math.max(parseInt(req.query.limit || '50', 10) || 50, 1), 500);
   res.json(db.getRecentMessages(limit));
 });
 
@@ -367,8 +421,10 @@ function completeSignalSetup(phoneNumber) {
 }
 
 app.post('/api/signal/register', async (req, res) => {
-  const { phoneNumber, captcha } = req.body;
-  if (!phoneNumber) return res.status(400).json({ error: 'phoneNumber required' });
+  const { phoneNumber, captcha } = req.body ?? {};
+  if (typeof phoneNumber !== 'string' || !E164.test(phoneNumber)) {
+    return res.status(400).json({ error: 'Enter a phone number in E.164 format, such as +12025550123' });
+  }
   try {
     try {
       await signalClient.register(phoneNumber, captcha);
@@ -387,8 +443,10 @@ app.post('/api/signal/register', async (req, res) => {
 });
 
 app.post('/api/signal/verify', async (req, res) => {
-  const { phoneNumber, code } = req.body;
-  if (!phoneNumber || !code) return res.status(400).json({ error: 'phoneNumber and code required' });
+  const { phoneNumber, code } = req.body ?? {};
+  if (typeof phoneNumber !== 'string' || !E164.test(phoneNumber) || !code) {
+    return res.status(400).json({ error: 'An E.164 phoneNumber and a code are required' });
+  }
   try {
     await signalClient.verifyCode(phoneNumber, code);
     completeSignalSetup(phoneNumber);
@@ -445,11 +503,6 @@ app.post('/api/personas/generate', async (req, res) => {
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
-});
-
-// Health
-app.get('/api/health', (req, res) => {
-  res.json({ ok: true, version: '1.0.0', product: 'StuntCock' });
 });
 
 server.listen(PORT, () => {

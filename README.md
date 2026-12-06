@@ -41,7 +41,8 @@ Copy `.env.example` to `.env` and fill in:
 | Variable | Required | Description |
 |---|---|---|
 | `ANTHROPIC_API_KEY` | For LLM | Your Anthropic API key from [console.anthropic.com](https://console.anthropic.com) |
-| `SIGNAL_CLI_PATH` | Yes | Full path to the `signal-cli` binary (e.g. `/usr/local/bin/signal-cli`) |
+| `SIGNAL_CLI_PATH` | Yes | Full path to the `signal-cli` binary (e.g. `/usr/local/bin/signal-cli`). Read only from the environment. |
+| `STUNTCOCK_API_TOKEN` | Yes | Shared secret for the API and WebSocket (`openssl rand -hex 32`). Clients send it as `X-StuntCock-Token` (WebSocket: `?token=`); enter it in Settings > Security in the web and mobile apps. Without it the backend rejects every request except `/api/health`. |
 | `PORT` | No | Backend port (default: `3001`) |
 | `SIGNAL_CLI_PORT` | No | signal-cli daemon port (default: `8080`) |
 | `SIGNAL_PHONE_NUMBER` | After setup | Your registered Signal number in E.164 format (e.g. `+15550001234`) |
