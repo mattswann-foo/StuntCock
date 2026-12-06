@@ -117,12 +117,15 @@ async function handleInbound(msg, { test = false, deliver = false } = {}) {
             systemPromptOverride: result.rule.rule_llm_prompt || null,
             personaId: result.rule.persona_id || null,
             useHistory: !test,
+            rateLimitKey: test ? 'test:api' : msg.sender,
           });
           responseType = 'llm';
         } catch (e) {
           const message = `LLM error: ${e.message}`;
           if (test) error = message;
-          else {
+          else if (e.code === 'LLM_RATE_LIMITED') {
+            console.warn('[StuntCock] LLM call skipped:', e.message, msg.sender);
+          } else {
             console.error('[StuntCock] LLM error', e.message);
             broadcast('error', { message });
           }

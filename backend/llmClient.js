@@ -3,7 +3,27 @@
 
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
 const Anthropic = require('@anthropic-ai/sdk');
-const { getConversationHistory, appendConversation, getSetting, getPersona } = require('./db');
+const { getConversationHistory, appendConversation, getSetting, getPersona, reserveLLMCall } = require('./db');
+
+function nonNegativeIntEnv(name, fallback) {
+  const n = parseInt(process.env[name], 10);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
+// Caps on paid Claude calls, enforced regardless of rule cooldowns.
+const LLM_MAX_CALLS_PER_SENDER_PER_HOUR = nonNegativeIntEnv('LLM_MAX_CALLS_PER_SENDER_PER_HOUR', 20);
+const LLM_MAX_CALLS_PER_DAY = nonNegativeIntEnv('LLM_MAX_CALLS_PER_DAY', 300);
+
+class LLMRateLimitError extends Error {
+  constructor(scope) {
+    super(scope === 'global'
+      ? `Daily LLM call limit reached (${LLM_MAX_CALLS_PER_DAY} per 24h)`
+      : `Per-sender LLM call limit reached (${LLM_MAX_CALLS_PER_SENDER_PER_HOUR} per hour)`);
+    this.name = 'LLMRateLimitError';
+    this.code = 'LLM_RATE_LIMITED';
+    this.scope = scope;
+  }
+}
 
 let client = null;
 
@@ -39,9 +59,10 @@ function truncateAtSentence(text, maxLen = 500) {
  * @param {string} opts.sender - E.164 phone number
  * @param {string} opts.body - the inbound message text
  * @param {string} [opts.groupId] - Signal group ID if applicable
+ * @param {string} [opts.rateLimitKey] - per-sender limit bucket (defaults to sender)
  * @returns {Promise<string>} the reply text (max 500 chars)
  */
-async function generateLLMReply({ sender, body, groupId, systemPromptOverride, personaId, useHistory = true }) {
+async function generateLLMReply({ sender, body, groupId, systemPromptOverride, personaId, useHistory = true, rateLimitKey }) {
   let systemPrompt = systemPromptOverride;
   if (!systemPrompt && personaId) {
     const persona = getPersona(personaId);
@@ -62,7 +83,11 @@ async function generateLLMReply({ sender, body, groupId, systemPromptOverride, p
     { role: 'user', content: body },
   ];
 
-  const response = await getClient().messages.create({
+  const anthropic = getClient();
+  const blocked = reserveLLMCall(String(rateLimitKey || sender || 'unknown'), LLM_MAX_CALLS_PER_SENDER_PER_HOUR, LLM_MAX_CALLS_PER_DAY);
+  if (blocked) throw new LLMRateLimitError(blocked);
+
+  const response = await anthropic.messages.create({
     model: 'claude-sonnet-4-6',
     max_tokens: 256,
     system: systemPrompt,
@@ -80,4 +105,4 @@ async function generateLLMReply({ sender, body, groupId, systemPromptOverride, p
   return reply;
 }
 
-module.exports = { generateLLMReply, resetClient };
+module.exports = { generateLLMReply, resetClient, LLMRateLimitError };
