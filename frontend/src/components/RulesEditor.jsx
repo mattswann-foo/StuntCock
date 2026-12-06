@@ -92,12 +92,12 @@ function RuleModal({ rule, onSave, onClose }) {
   }, []);
 
   useEffect(() => {
-    fetch(`${API}/api/personas`).then(r => r.json()).then(setPersonas).catch(() => {});
-    fetch(`${API}/api/contacts`).then(r => r.json()).then(setContacts).catch(() => {});
+    fetch(`${API}/api/personas`, { headers: getAuthHeaders() }).then(r => r.json()).then(setPersonas).catch(() => {});
+    fetch(`${API}/api/contacts`, { headers: getAuthHeaders() }).then(r => r.json()).then(setContacts).catch(() => {});
   }, []);
 
   const saveNewPersona = async (p) => {
-    const res = await fetch(`${API}/api/personas`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
+    const res = await fetch(`${API}/api/personas`, { method: 'POST', headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
     const created = await res.json();
     setPersonas(prev => [...prev, created]);
     set('persona_id', created.id);
@@ -380,7 +380,7 @@ export default function RulesEditor() {
   const load = () => fetch(`${API}/api/rules`, { headers: getAuthHeaders() }).then(r => r.json()).then(setRules).catch(() => {});
   useEffect(() => {
     load();
-    fetch(`${API}/api/contacts`).then(r => r.json()).then(setContacts).catch(() => {});
+    fetch(`${API}/api/contacts`, { headers: getAuthHeaders() }).then(r => r.json()).then(setContacts).catch(() => {});
   }, []);
 
   const saveRule = async (form) => {

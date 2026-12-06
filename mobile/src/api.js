@@ -1,11 +1,34 @@
+import * as SecureStore from 'expo-secure-store';
+
 // Change to your machine's LAN IP when running on a real device
 // iOS Simulator: localhost works. Android emulator: use 10.0.2.2
 export const API_BASE = 'http://192.168.1.134:3001';
 export const WS_URL = 'ws://192.168.1.134:3001';
 
+// Must match STUNTCOCK_API_TOKEN in the backend .env. Entered in Settings.
+const TOKEN_KEY = 'stuntcock_api_token';
+let apiToken = null;
+
+export async function getApiToken() {
+  if (apiToken === null) apiToken = (await SecureStore.getItemAsync(TOKEN_KEY)) || '';
+  return apiToken;
+}
+
+export async function setApiToken(token) {
+  apiToken = token.trim();
+  if (apiToken) await SecureStore.setItemAsync(TOKEN_KEY, apiToken);
+  else await SecureStore.deleteItemAsync(TOKEN_KEY);
+}
+
+export async function getWsUrl() {
+  const token = await getApiToken();
+  return token ? `${WS_URL}/?token=${encodeURIComponent(token)}` : WS_URL;
+}
+
 async function req(path, opts = {}) {
+  const token = await getApiToken();
   const res = await fetch(`${API_BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...opts.headers },
+    headers: { 'Content-Type': 'application/json', ...(token ? { 'X-StuntCock-Token': token } : {}), ...opts.headers },
     ...opts,
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   });

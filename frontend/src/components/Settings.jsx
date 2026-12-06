@@ -109,7 +109,7 @@ export default function Settings() {
           </div>
         </Section>
 
-        <Section title="Security" desc="API access token used to authenticate requests to the backend. Configure if you have enabled API_TOKEN in your .env.">
+        <Section title="Security" desc="API access token used to authenticate requests to the backend. Must match STUNTCOCK_API_TOKEN in the backend .env.">
           <div className="relative">
             <input
               type={showToken ? 'text' : 'password'}

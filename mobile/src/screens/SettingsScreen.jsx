@@ -3,7 +3,7 @@ import {
   View, Text, StyleSheet, Switch, TextInput, Pressable,
   ScrollView, ActivityIndicator, Alert, Image,
 } from 'react-native';
-import { api } from '../api';
+import { api, getApiToken, setApiToken } from '../api';
 import { useWebSocket } from '../useWebSocket';
 
 const TIMEZONES = [
@@ -74,8 +74,10 @@ export default function SettingsScreen({ onSignOut }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [token, setToken] = useState('');
 
   async function load() {
+    setToken(await getApiToken());
     try {
       const [s, wa, sig] = await Promise.all([api.getSettings(), api.getWhatsappStatus(), api.getSignalStatus()]);
       const map = {};
@@ -117,6 +119,7 @@ export default function SettingsScreen({ onSignOut }) {
   async function save() {
     setSaving(true);
     try {
+      await setApiToken(token);
       await api.bulkSettings(settings);
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
@@ -147,6 +150,16 @@ export default function SettingsScreen({ onSignOut }) {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ padding: 16, gap: 20, paddingBottom: 60 }}>
+
+      <SettingSection title="Security">
+        <InputRow
+          label="API Token"
+          value={token}
+          onChange={setToken}
+          secureTextEntry
+          placeholder="STUNTCOCK_API_TOKEN from the backend .env"
+        />
+      </SettingSection>
 
       <SettingSection title="LLM Fallback">
         <ToggleRow

@@ -32,3 +32,12 @@ export function getAuthHeaders() {
   }
   return {};
 }
+
+/** WebSocket URL with the API token as a query parameter (browsers cannot set WebSocket headers). */
+export function getWsUrl() {
+  const token = localStorage.getItem('stuntcock_api_token');
+  if (!token || token.trim() === '') return WS_URL;
+  const url = new URL(WS_URL);
+  url.searchParams.set('token', token.trim());
+  return url.toString();
+}

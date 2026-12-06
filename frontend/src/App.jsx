@@ -22,9 +22,38 @@ const PAGE_TITLES = {
   settings:  'Settings',
 };
 
+function TokenPrompt() {
+  const [token, setToken] = useState('');
+  const submit = (e) => {
+    e.preventDefault();
+    if (!token.trim()) return;
+    localStorage.setItem('stuntcock_api_token', token.trim());
+    window.location.reload();
+  };
+  return (
+    <div className="h-screen flex items-center justify-center" style={{
+      background: 'linear-gradient(135deg, #0B1535 0%, #172255 60%, #0E1C48 100%)',
+    }}>
+      <form onSubmit={submit} className="w-80 space-y-3">
+        <h1 className="text-white font-semibold text-base">API token required</h1>
+        <p className="text-xs" style={{ color: 'rgba(255,255,255,0.5)' }}>
+          Enter the STUNTCOCK_API_TOKEN value from the backend .env.
+        </p>
+        <input type="password" value={token} onChange={e => setToken(e.target.value)} autoFocus
+          className="w-full px-3 py-2 rounded-xl text-sm text-white"
+          style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', outline: 'none' }} />
+        <button type="submit" className="w-full py-2 rounded-xl text-sm font-medium text-white" style={{ background: '#3D72E8' }}>
+          Continue
+        </button>
+      </form>
+    </div>
+  );
+}
+
 function AppInner() {
   const [page, setPage] = useState('feed');
   const [setupDone, setSetupDone] = useState(null);
+  const [needsToken, setNeedsToken] = useState(false);
   const [signalStatus, setSignalStatus] = useState({ running: false });
   const [whatsappStatus, setWhatsappStatus] = useState({ running: false, authenticated: false });
   const [stats, setStats] = useState({});
@@ -34,7 +63,10 @@ function AppInner() {
 
   useEffect(() => {
     Promise.all([
-      fetch(`${API}/api/settings`, { headers: { ...getAuthHeaders() } }).then(r => r.json()).catch(() => ({})),
+      fetch(`${API}/api/settings`, { headers: { ...getAuthHeaders() } }).then(r => {
+        if (r.status === 401) setNeedsToken(true);
+        return r.json();
+      }).catch(() => ({})),
       fetch(`${API}/api/signal/status`, { headers: { ...getAuthHeaders() } }).then(r => r.json()).catch(() => ({ running: false })),
       fetch(`${API}/api/whatsapp/status`, { headers: { ...getAuthHeaders() } }).then(r => r.json()).catch(() => ({ running: false })),
       fetch(`${API}/api/analytics`, { headers: { ...getAuthHeaders() } }).then(r => r.json()).catch(() => ({})),
@@ -68,6 +100,8 @@ function AppInner() {
       toast(data.message, 'error');
     }
   });
+
+  if (needsToken) return <TokenPrompt />;
 
   if (setupDone === null) {
     return (

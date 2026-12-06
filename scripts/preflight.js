@@ -61,6 +61,12 @@ if (process.env.ANTHROPIC_API_KEY) {
   warn('ANTHROPIC_API_KEY is not set — LLM fallback will be unavailable');
 }
 
+if (process.env.STUNTCOCK_API_TOKEN && process.env.STUNTCOCK_API_TOKEN.trim()) {
+  ok('STUNTCOCK_API_TOKEN is set');
+} else {
+  fail('STUNTCOCK_API_TOKEN is not set — the backend rejects every API request without it. Generate one with: openssl rand -hex 32');
+}
+
 if (process.env.SIGNAL_CLI_PATH) {
   ok(`SIGNAL_CLI_PATH = ${process.env.SIGNAL_CLI_PATH}`);
 } else {
