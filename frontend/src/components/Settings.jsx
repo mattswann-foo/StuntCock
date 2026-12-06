@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { API, getAuthHeaders } from '../lib/utils.js';
 import { useWebSocket } from '../hooks/useWebSocket.js';
+import { useToast } from './Toast.jsx';
 
 const TIMEZONES = [
   'America/New_York','America/Chicago','America/Denver','America/Los_Angeles',
@@ -37,6 +38,7 @@ export default function Settings() {
   const [showToken, setShowToken] = useState(false);
   const [apiToken, setApiToken] = useState(() => localStorage.getItem('stuntcock_api_token') || '');
   const [saved, setSaved] = useState(false);
+  const toast = useToast();
   const [waStatus, setWaStatus] = useState({ running: false, authenticated: false, qrDataUrl: null });
   const [signalStatus, setSignalStatus] = useState({ running: false, enabled: true });
 
@@ -74,7 +76,11 @@ export default function Settings() {
 
   const save = async (e) => {
     e.preventDefault();
-    await fetch(`${API}/api/settings/bulk`, { method: 'POST', headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify(form) });
+    const res = await fetch(`${API}/api/settings/bulk`, { method: 'POST', headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify(form) }).catch(() => null);
+    if (!res?.ok) {
+      toast(res?.status === 401 ? 'Settings not saved: the API token is missing or wrong' : 'Settings not saved', 'error');
+      return;
+    }
     setSaved(true);
     setTimeout(() => setSaved(false), 2500);
   };
