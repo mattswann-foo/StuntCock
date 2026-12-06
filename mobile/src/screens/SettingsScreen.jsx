@@ -119,7 +119,12 @@ export default function SettingsScreen({ onSignOut }) {
   async function save() {
     setSaving(true);
     try {
-      await setApiToken(token);
+      if (token.trim() !== await getApiToken()) {
+        // A new token: reload the server's settings instead of saving the unauthenticated defaults.
+        await setApiToken(token);
+        await load();
+        return;
+      }
       await api.bulkSettings(settings);
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
