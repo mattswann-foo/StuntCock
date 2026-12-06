@@ -73,6 +73,14 @@ db.exec(`
     last_fired TEXT NOT NULL,
     PRIMARY KEY (rule_id, sender)
   );
+
+  CREATE TABLE IF NOT EXISTS llm_calls (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    sender    TEXT NOT NULL,
+    timestamp TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_llm_calls_sender_ts ON llm_calls (sender, timestamp);
+  CREATE INDEX IF NOT EXISTS idx_llm_calls_ts ON llm_calls (timestamp);
 `);
 
 // Migrations for columns added after initial schema
@@ -288,6 +296,22 @@ function setCooldownLastFired(ruleId, sender) {
   db.prepare("INSERT OR REPLACE INTO rule_cooldowns (rule_id, sender, last_fired) VALUES (?, ?, datetime('now'))").run(ruleId, sender);
 }
 
+// --- LLM call limit helpers ---
+
+/**
+ * Records an LLM call for sender if it stays within both limits.
+ * Returns null on success, or 'sender' / 'global' naming the limit that blocked it.
+ */
+const reserveLLMCall = db.transaction((sender, perSenderHourly, globalDaily) => {
+  db.prepare("DELETE FROM llm_calls WHERE timestamp < datetime('now', '-1 day')").run();
+  const globalCount = db.prepare("SELECT COUNT(*) AS n FROM llm_calls WHERE timestamp >= datetime('now', '-1 day')").get().n;
+  if (globalCount >= globalDaily) return 'global';
+  const senderCount = db.prepare("SELECT COUNT(*) AS n FROM llm_calls WHERE sender = ? AND timestamp >= datetime('now', '-1 hour')").get(sender).n;
+  if (senderCount >= perSenderHourly) return 'sender';
+  db.prepare('INSERT INTO llm_calls (sender) VALUES (?)').run(sender);
+  return null;
+});
+
 // --- Persona helpers ---
 
 const PERSONA_GROUPS = [
@@ -430,6 +454,7 @@ module.exports = {
   getRules, getRule, createRule, updateRule, deleteRule, reorderRules,
   logMessage, getRecentMessages, getAnalytics, getTodayStats,
   appendConversation, getConversationHistory,
+  reserveLLMCall,
   getCooldownLastFired, setCooldownLastFired,
   getContacts,
   getPersonas, getPersonaGroups, getPersona, createPersona, updatePersona, deletePersona,

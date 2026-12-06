@@ -122,7 +122,9 @@ async function handleInbound(msg, { test = false, deliver = false } = {}) {
         } catch (e) {
           const message = `LLM error: ${e.message}`;
           if (test) error = message;
-          else {
+          else if (e.code === 'LLM_RATE_LIMITED') {
+            console.warn('[StuntCock] LLM call skipped:', e.message, msg.sender);
+          } else {
             console.error('[StuntCock] LLM error', e.message);
             broadcast('error', { message });
           }

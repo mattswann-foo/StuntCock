@@ -41,6 +41,8 @@ Copy `.env.example` to `.env` and fill in:
 | Variable | Required | Description |
 |---|---|---|
 | `ANTHROPIC_API_KEY` | For LLM | Your Anthropic API key from [console.anthropic.com](https://console.anthropic.com) |
+| `LLM_MAX_CALLS_PER_SENDER_PER_HOUR` | No | Claude calls allowed per sender per hour (default 20) |
+| `LLM_MAX_CALLS_PER_DAY` | No | Claude calls allowed across all senders per 24 hours (default 300) |
 | `SIGNAL_CLI_PATH` | Yes | Full path to the `signal-cli` binary (e.g. `/usr/local/bin/signal-cli`) |
 | `PORT` | No | Backend port (default: `3001`) |
 | `SIGNAL_CLI_PORT` | No | signal-cli daemon port (default: `8080`) |
