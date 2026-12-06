@@ -3,7 +3,6 @@
 // Returns a public GIF URL string, or null on failure.
 
 const https = require('https');
-const http = require('http');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -13,16 +12,51 @@ function getGiphyKey() {
   return process.env.GIPHY_API_KEY || getSetting('giphy_api_key') || '';
 }
 
+const MAX_REDIRECTS = 3;
+const MAX_BYTES = 10 * 1024 * 1024;
+const REQUEST_TIMEOUT_MS = 15000;
+
+function isAllowedGiphyUrl(url) {
+  let u;
+  try { u = new URL(url); } catch { return false; }
+  if (u.protocol !== 'https:' || u.username || u.password) return false;
+  if (u.port && u.port !== '443') return false;
+  const host = u.hostname.toLowerCase().replace(/\.$/, '');
+  return host === 'giphy.com' || host.endsWith('.giphy.com');
+}
+
+function discard(req) {
+  req.removeAllListeners('error');
+  req.on('error', () => {});
+  req.destroy();
+}
+
 function httpGet(url) {
   return new Promise((resolve, reject) => {
-    https.get(url, (res) => {
-      let data = '';
-      res.on('data', chunk => { data += chunk; });
+    if (!isAllowedGiphyUrl(url)) return reject(new Error('Blocked non-GIPHY URL'));
+    const req = https.get(url, (res) => {
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        discard(req);
+        return reject(new Error(`GIPHY API returned HTTP ${res.statusCode}`));
+      }
+      const chunks = [];
+      let size = 0;
+      res.on('data', (chunk) => {
+        size += chunk.length;
+        if (size > MAX_BYTES) {
+          req.destroy(new Error('GIPHY API response too large'));
+          return;
+        }
+        chunks.push(chunk);
+      });
       res.on('end', () => {
-        try { resolve(JSON.parse(data)); }
+        try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
         catch (e) { reject(e); }
       });
-    }).on('error', reject);
+      res.on('error', reject);
+    });
+    req.setTimeout(REQUEST_TIMEOUT_MS, () => req.destroy(new Error('GIPHY API request timed out')));
+    req.on('error', reject);
   });
 }
 
@@ -58,21 +92,52 @@ function extractSearchTerm(messageBody, replyText) {
   return 'sweet romantic';
 }
 
-function downloadToTemp(url) {
+function downloadToTemp(url, redirectsLeft = MAX_REDIRECTS) {
   return new Promise((resolve, reject) => {
-    const tmpPath = path.join(os.tmpdir(), `stuntcock_gif_${Date.now()}.gif`);
-    const file = fs.createWriteStream(tmpPath);
-    const get = url.startsWith('https') ? https.get : http.get;
-    get(url, (res) => {
+    if (!isAllowedGiphyUrl(url)) return reject(new Error('Blocked non-GIPHY GIF URL'));
+
+    const req = https.get(url, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-        file.close();
-        fs.unlink(tmpPath, () => {});
-        return downloadToTemp(res.headers.location).then(resolve).catch(reject);
+        discard(req);
+        if (redirectsLeft <= 0) return reject(new Error('Too many GIF redirects'));
+        let next;
+        try { next = new URL(res.headers.location, url).toString(); }
+        catch { return reject(new Error('Invalid GIF redirect')); }
+        return downloadToTemp(next, redirectsLeft - 1).then(resolve, reject);
       }
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        discard(req);
+        return reject(new Error(`GIF download returned HTTP ${res.statusCode}`));
+      }
+      if (Number(res.headers['content-length']) > MAX_BYTES) {
+        discard(req);
+        return reject(new Error('GIF too large'));
+      }
+
+      const tmpPath = path.join(os.tmpdir(), `stuntcock_gif_${Date.now()}.gif`);
+      const file = fs.createWriteStream(tmpPath);
+      let size = 0;
+      let failed = false;
+      const fail = (e) => {
+        if (failed) return;
+        failed = true;
+        req.destroy();
+        file.destroy();
+        fs.unlink(tmpPath, () => {});
+        reject(e);
+      };
+      res.on('data', (chunk) => {
+        size += chunk.length;
+        if (size > MAX_BYTES) fail(new Error('GIF too large'));
+      });
+      res.on('error', fail);
+      res.on('aborted', () => fail(new Error('GIF download aborted')));
+      file.on('error', fail);
+      file.on('finish', () => { if (!failed) file.close(() => resolve(tmpPath)); });
       res.pipe(file);
-      file.on('finish', () => file.close(() => resolve(tmpPath)));
-      file.on('error', (e) => { fs.unlink(tmpPath, () => {}); reject(e); });
-    }).on('error', reject);
+    });
+    req.setTimeout(REQUEST_TIMEOUT_MS, () => req.destroy(new Error('GIF download timed out')));
+    req.on('error', reject);
   });
 }
 
@@ -99,4 +164,4 @@ async function fetchGifPath(messageBody, replyText) {
   }
 }
 
-module.exports = { fetchGifPath };
+module.exports = { fetchGifPath, isAllowedGiphyUrl, downloadToTemp, MAX_REDIRECTS, MAX_BYTES };
