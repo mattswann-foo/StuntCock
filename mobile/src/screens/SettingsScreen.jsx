@@ -87,8 +87,10 @@ export default function SettingsScreen({ onSignOut }) {
       setSettings(map);
       setWaStatus(wa);
       setSignalStatus(sig);
+      return true;
     } catch (e) {
       console.warn(e);
+      return false;
     } finally {
       setLoading(false);
     }
@@ -122,7 +124,7 @@ export default function SettingsScreen({ onSignOut }) {
       if (token.trim() !== await getApiToken()) {
         // A new token: reload the server's settings instead of saving the unauthenticated defaults.
         await setApiToken(token);
-        await load();
+        if (!(await load())) Alert.alert('Error', 'The server rejected this API token or could not be reached.');
         return;
       }
       await api.bulkSettings(settings);
