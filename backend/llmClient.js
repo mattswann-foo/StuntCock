@@ -59,9 +59,10 @@ function truncateAtSentence(text, maxLen = 500) {
  * @param {string} opts.sender - E.164 phone number
  * @param {string} opts.body - the inbound message text
  * @param {string} [opts.groupId] - Signal group ID if applicable
+ * @param {string} [opts.rateLimitKey] - per-sender limit bucket (defaults to sender)
  * @returns {Promise<string>} the reply text (max 500 chars)
  */
-async function generateLLMReply({ sender, body, groupId, systemPromptOverride, personaId, useHistory = true }) {
+async function generateLLMReply({ sender, body, groupId, systemPromptOverride, personaId, useHistory = true, rateLimitKey }) {
   let systemPrompt = systemPromptOverride;
   if (!systemPrompt && personaId) {
     const persona = getPersona(personaId);
@@ -83,7 +84,7 @@ async function generateLLMReply({ sender, body, groupId, systemPromptOverride, p
   ];
 
   const anthropic = getClient();
-  const blocked = reserveLLMCall(String(sender || 'unknown'), LLM_MAX_CALLS_PER_SENDER_PER_HOUR, LLM_MAX_CALLS_PER_DAY);
+  const blocked = reserveLLMCall(String(rateLimitKey || sender || 'unknown'), LLM_MAX_CALLS_PER_SENDER_PER_HOUR, LLM_MAX_CALLS_PER_DAY);
   if (blocked) throw new LLMRateLimitError(blocked);
 
   const response = await anthropic.messages.create({

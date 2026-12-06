@@ -117,6 +117,7 @@ async function handleInbound(msg, { test = false, deliver = false } = {}) {
             systemPromptOverride: result.rule.rule_llm_prompt || null,
             personaId: result.rule.persona_id || null,
             useHistory: !test,
+            rateLimitKey: test ? 'test:api' : msg.sender,
           });
           responseType = 'llm';
         } catch (e) {
