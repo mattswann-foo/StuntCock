@@ -82,10 +82,11 @@ async function generateLLMReply({ sender, body, groupId, systemPromptOverride, p
     { role: 'user', content: body },
   ];
 
+  const anthropic = getClient();
   const blocked = reserveLLMCall(String(sender || 'unknown'), LLM_MAX_CALLS_PER_SENDER_PER_HOUR, LLM_MAX_CALLS_PER_DAY);
   if (blocked) throw new LLMRateLimitError(blocked);
 
-  const response = await getClient().messages.create({
+  const response = await anthropic.messages.create({
     model: 'claude-sonnet-4-6',
     max_tokens: 256,
     system: systemPrompt,
