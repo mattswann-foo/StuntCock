@@ -13,15 +13,16 @@ const { isAllowedGiphyUrl, downloadToTemp, MAX_REDIRECTS, MAX_BYTES } = require(
 function stubHttps(handler) {
   const original = https.get;
   const requested = [];
+  const destroyed = [];
   https.get = (url, cb) => {
     requested.push(url);
     const req = new EventEmitter();
     req.setTimeout = () => req;
-    req.destroy = (e) => { if (e) req.emit('error', e); };
+    req.destroy = (e) => { destroyed.push(url); if (e) req.emit('error', e); };
     setImmediate(() => cb(handler(url)));
     return req;
   };
-  return { requested, restore: () => { https.get = original; } };
+  return { requested, destroyed, restore: () => { https.get = original; } };
 }
 
 function response(statusCode, headers = {}, body = null) {
@@ -83,6 +84,14 @@ test('downloads larger than the limit are aborted and removed', async () => {
     const leftover = fs.readdirSync(require('os').tmpdir())
       .filter(f => f.startsWith('stuntcock_gif_') && !before.has(f));
     assert.deepStrictEqual(leftover, []);
+  } finally { s.restore(); }
+});
+
+test('a declared oversized GIF is rejected without reading the body', async () => {
+  const s = stubHttps(() => response(200, { 'content-length': String(MAX_BYTES + 1) }));
+  try {
+    await assert.rejects(downloadToTemp('https://media.giphy.com/huge.gif'), /too large/);
+    assert.deepStrictEqual(s.destroyed, ['https://media.giphy.com/huge.gif']);
   } finally { s.restore(); }
 });
 

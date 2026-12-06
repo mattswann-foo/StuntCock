@@ -25,12 +25,18 @@ function isAllowedGiphyUrl(url) {
   return host === 'giphy.com' || host.endsWith('.giphy.com');
 }
 
+function discard(req) {
+  req.removeAllListeners('error');
+  req.on('error', () => {});
+  req.destroy();
+}
+
 function httpGet(url) {
   return new Promise((resolve, reject) => {
     if (!isAllowedGiphyUrl(url)) return reject(new Error('Blocked non-GIPHY URL'));
     const req = https.get(url, (res) => {
       if (res.statusCode < 200 || res.statusCode >= 300) {
-        res.resume();
+        discard(req);
         return reject(new Error(`GIPHY API returned HTTP ${res.statusCode}`));
       }
       const chunks = [];
@@ -92,7 +98,7 @@ function downloadToTemp(url, redirectsLeft = MAX_REDIRECTS) {
 
     const req = https.get(url, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-        res.resume();
+        discard(req);
         if (redirectsLeft <= 0) return reject(new Error('Too many GIF redirects'));
         let next;
         try { next = new URL(res.headers.location, url).toString(); }
@@ -100,11 +106,11 @@ function downloadToTemp(url, redirectsLeft = MAX_REDIRECTS) {
         return downloadToTemp(next, redirectsLeft - 1).then(resolve, reject);
       }
       if (res.statusCode < 200 || res.statusCode >= 300) {
-        res.resume();
+        discard(req);
         return reject(new Error(`GIF download returned HTTP ${res.statusCode}`));
       }
       if (Number(res.headers['content-length']) > MAX_BYTES) {
-        res.resume();
+        discard(req);
         return reject(new Error('GIF too large'));
       }
 
